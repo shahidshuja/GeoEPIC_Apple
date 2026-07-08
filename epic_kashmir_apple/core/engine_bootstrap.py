@@ -33,7 +33,7 @@ import requests
 # Placeholder - replace with your own engine repo/release zip URL before
 # pushing to GitHub. Left blank by default so the plugin fails loudly with
 # a clear message instead of silently downloading nothing.
-ENGINE_SOURCE_URL = ""
+ENGINE_SOURCE_URL = "https://github.com/shahidshuja/GeoEPIC_Apple/releases/download/engine-v1.0/epic_kashmir_engine.zip"
 
 REQUIRED_FILE = "EPIC0810.exe"
 

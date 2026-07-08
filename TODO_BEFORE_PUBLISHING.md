@@ -8,12 +8,13 @@ sharing publicly or submitting to the QGIS plugin repository.
   - `author=` and `email=` are placeholders — set to your real name/contact.
   - `tracker=` and `repository=` point at `your-repo` — update to this
     repo's actual GitHub URL once created.
-- [ ] **`epic_kashmir_apple/core/engine_bootstrap.py`**
-  - `ENGINE_SOURCE_URL = ""` is intentionally blank. Host your calibrated
-    engine folder as a GitHub Release zip (see
-    [`docs/ENGINE_SETUP.md`](docs/ENGINE_SETUP.md)) and set this to that
-    URL, so the "Download / verify engine folder" button in Tab 1 works
-    out of the box for anyone who clones the repo.
+- [x] **`epic_kashmir_apple/core/engine_bootstrap.py`**
+  - `ENGINE_SOURCE_URL` is now set to the published release asset:
+    `https://github.com/shahidshuja/GeoEPIC_Apple/releases/download/engine-v1.0/epic_kashmir_engine.zip`
+  - Verified end-to-end: a fresh plugin_dir with no local engine folder
+    successfully downloads, extracts, flattens, and passes
+    `engine_is_ready()` using this exact URL. `EPIC0810.exe`'s checksum
+    matches the original upload byte-for-byte.
 - [ ] **`icon.png`**
   - No icon file currently ships in `epic_kashmir_apple/`. The plugin
     falls back to a blank icon gracefully (`plugin.py` checks for its

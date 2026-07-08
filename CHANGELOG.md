@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.1.2
+
+- Wired `ENGINE_SOURCE_URL` to the published GitHub Release asset
+  (`engine-v1.0` / `epic_kashmir_engine.zip`). Tab 1's "Engine download
+  URL" field now defaults correctly out of the box - a fresh clone +
+  fresh QGIS install can click "Download / verify engine folder" and get
+  a working engine with no manual configuration.
+- Verified live end-to-end: downloaded the actual release asset over
+  the network through `engine_bootstrap.ensure_engine()`, confirmed the
+  `EPIC_KASHMIR/` wrapper folder is correctly flattened, confirmed all
+  10 required engine files are present, and confirmed `EPIC0810.exe`'s
+  MD5 checksum matches the original upload exactly (no corruption in
+  the create-release / upload / download round trip).
+
 ## v2.1.1
 
 - Fixed a crash-on-load risk: `pandas`/`requests` were imported at
