@@ -601,7 +601,8 @@ class BatchRunner(QObject):
                 )
             ])
 
-
+    @staticmethod
+    def _write_annual_csv(results, out_dir):
         import csv
         path = os.path.join(out_dir, "yield_annual.csv")
         with open(path, "w", newline="") as f:

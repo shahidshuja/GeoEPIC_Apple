@@ -1,5 +1,37 @@
 # Changelog
 
+## v2.1.4
+
+- **Fixed a real crash introduced in v2.1.3**: `_write_annual_csv`'s
+  method body had been accidentally merged into `_write_roi_summary_csv`
+  during that update (lost its own `@staticmethod`/`def` header), so
+  `yield_annual.csv` was never written and every full grid run crashed
+  at Phase 3 with `AttributeError: 'BatchRunner' object has no attribute
+  '_write_annual_csv'`. Split back into two proper methods and verified
+  at runtime (not just compiled) that all three CSV writers - summary,
+  annual, and ROI - now run correctly end-to-end.
+- **Fixed GEE auto-install actually launching a second QGIS window**:
+  the previous automatic `pip install earthengine-api` used
+  `subprocess.run([sys.executable, '-m', 'pip', ...])`, which is the
+  standard approach most QGIS plugins use - but on this QGIS 3.44 LTR
+  Windows build, `sys.executable` reports the QGIS GUI binary itself
+  (`qgis-ltr-bin.exe`), not a real Python interpreter. Running that
+  binary with pip's arguments doesn't invoke pip - QGIS's own argument
+  parser instead tried to open "pip", "install", "earthengine-api" as
+  data source files, popping up a second QGIS window full of "Invalid
+  Data Source" errors. Replaced with `core/dependency_check.install_package()`,
+  which calls pip's internal API in-process (no subprocess, no
+  sys.executable ambiguity at all) - verified this actually invokes pip
+  and returns a proper success/failure result instead of spawning
+  anything.
+- **Added a raster checklist to Tab 5** (Outputs), matching the existing
+  Hi-Res tab pattern: "Refresh list from output folder" populates a
+  checkable list of every `.tif` in the output folder (yield_mean/
+  biomass_mean pre-checked by default), and "Load CHECKED rasters into
+  QGIS canvas" loads only the ones you've ticked - for when you don't
+  want all 16+ rasters cluttering the canvas at once. The original
+  "Load all rasters" button is unchanged and still available alongside it.
+
 ## v2.1.3
 
 - **Fixed "Install from ZIP" failure** (`ModuleNotFoundError: No module

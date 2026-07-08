@@ -2,7 +2,7 @@
 name=EPIC Kashmir Apple Yield Estimator
 qgisMinimumVersion=3.16
 description=Batch EPIC0810 crop simulation for Kashmir apple orchards. Grid-based simulation at 250m-2km resolution with ERA5 weather, SRTM elevation lapse rate correction, and calibration test run system.
-version=2.1.3
+version=2.1.4
 author=Agricultural Remote Sensing Research Group
 email=contact@example.com
 about=Runs EPIC0810 for a grid of points inside orchard polygons over a user-defined simulation period (EPICCONT.DAT NBYR/IYR patched per run - no fixed baseline). Auto-fetches ERA5-Land weather (Open-Meteo), applies SRTM elevation lapse rate correction (-0.6 C/100m), and produces both period-mean and per-year GeoTIFF output maps. Hi-Res tab downscales any selection of outputs to ~10m using literature-matched spectral indices (NDVI/NDRE/NDWI/SAVI), with mass-conserving redistribution and uncertainty rasters. Includes calibration test run with N auto-calculated from polygon area, one-click GEE authentication, and automated engine-folder download from GitHub.

@@ -63,7 +63,7 @@ Use one of the two correct methods below instead.
 
 **Method A — Install from ZIP (recommended, no manual file copying):**
 
-1. Download [`dist/epic_kashmir_apple_v2.1.3.zip`](dist/epic_kashmir_apple_v2.1.3.zip)
+1. Download [`dist/epic_kashmir_apple_v2.1.4.zip`](dist/epic_kashmir_apple_v2.1.4.zip)
    from this repo (click the file → **Download raw file**) — this zip is
    pre-built with the correct folder structure.
 2. In QGIS: **Plugins → Manage and Install Plugins → Install from ZIP**,

@@ -193,35 +193,21 @@ class MainDialog(QDialog):
         except ImportError:
             # Automatically install earthengine-api into QGIS's own Python
             # instead of asking the user to open a console and type pip
-            # commands themselves - this is the actual fix for "hassle for
-            # people who do not know code": no manual steps at all, just
-            # wait a short while for the one-time install.
+            # commands themselves. Uses install_package() (in-process pip,
+            # NOT subprocess) - see core/dependency_check.py for why:
+            # spawning sys.executable as a subprocess can actually launch
+            # a second QGIS window instead of running pip, on installs
+            # where sys.executable points at the QGIS GUI binary itself.
             self.gee_auth_status.setText(
                 "Installing earthengine-api package (one-time, ~10-30s)..."
             )
             self.gee_auth_status.setStyleSheet("font-size:11px; padding:4px;")
             QApplication.processEvents()
-            try:
-                import subprocess, sys
-                result = subprocess.run(
-                    [sys.executable, "-m", "pip", "install", "earthengine-api"],
-                    capture_output=True, text=True, timeout=180,
-                )
-                if result.returncode != 0:
-                    self.gee_auth_status.setText(
-                        "✗ Automatic install failed. Details:\n"
-                        f"{result.stderr[-500:] if result.stderr else result.stdout[-500:]}\n\n"
-                        "This can happen if QGIS's Python doesn't have pip, or "
-                        "lacks write permission to its own site-packages. Try "
-                        "running QGIS as administrator once and retry."
-                    )
-                    self.gee_auth_status.setStyleSheet(
-                        "color:#c0392b; font-size:11px; padding:4px;"
-                    )
-                    self.btn_gee_authenticate.setEnabled(True)
-                    return
-            except Exception as e:
-                self.gee_auth_status.setText(f"✗ Automatic install failed: {e}")
+
+            from ..core.dependency_check import install_package
+            ok, msg = install_package("earthengine-api")
+            if not ok:
+                self.gee_auth_status.setText(f"✗ {msg}")
                 self.gee_auth_status.setStyleSheet(
                     "color:#c0392b; font-size:11px; padding:4px;"
                 )
@@ -1137,6 +1123,24 @@ class MainDialog(QDialog):
         btn_load = QPushButton("Load all rasters into QGIS canvas")
         btn_load.clicked.connect(self._load_rasters)
         rv.addWidget(btn_load)
+
+        # Selective raster loading - same checkbox-list pattern as the
+        # Hi-Res tab, for when you only want a few specific rasters in
+        # the canvas instead of all ~16+ of them at once.
+        rv.addWidget(QLabel("Or select specific rasters to load:"))
+        from qgis.PyQt.QtWidgets import QListWidget
+        self.output_raster_list = QListWidget()
+        self.output_raster_list.setMaximumHeight(160)
+        rv.addWidget(self.output_raster_list)
+
+        btn_refresh_list = QPushButton("Refresh list from output folder")
+        btn_refresh_list.clicked.connect(self._refresh_output_raster_list)
+        rv.addWidget(btn_refresh_list)
+
+        btn_load_checked = QPushButton("Load CHECKED rasters into QGIS canvas")
+        btn_load_checked.clicked.connect(self._load_checked_output_rasters)
+        rv.addWidget(btn_load_checked)
+
         layout.addWidget(grp_r)
 
         btn_open = QPushButton("Open output folder")
@@ -1725,6 +1729,52 @@ class MainDialog(QDialog):
                 ])
         self.log.append(f"Table exported: {path}")
 
+    def _refresh_output_raster_list(self):
+        out = self.out_dir.text()
+        self.output_raster_list.clear()
+        if not out or not os.path.isdir(out):
+            QMessageBox.information(self, "No output folder",
+                "Set/browse to an output folder first (Tab 1).")
+            return
+        from qgis.PyQt.QtWidgets import QListWidgetItem
+        found = sorted(f for f in os.listdir(out) if f.endswith(".tif"))
+        for fname in found:
+            item = QListWidgetItem(fname)
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            # Same sensible default as the Hi-Res tab: pre-check the two
+            # most commonly wanted rasters, leave the rest unchecked so
+            # loading everything still requires an explicit action.
+            default_checked = fname.startswith(("yield_mean", "biomass_mean"))
+            item.setCheckState(Qt.Checked if default_checked else Qt.Unchecked)
+            item.setData(Qt.UserRole, os.path.join(out, fname))
+            self.output_raster_list.addItem(item)
+        if not found:
+            QMessageBox.information(self, "Nothing found",
+                f"No .tif rasters found in:\n{out}\n\nRun the full simulation first.")
+        else:
+            self.log.append(f"Raster list refreshed: {len(found)} file(s) found.")
+
+    def _load_checked_output_rasters(self):
+        paths = []
+        for i in range(self.output_raster_list.count()):
+            item = self.output_raster_list.item(i)
+            if item.checkState() == Qt.Checked:
+                paths.append(item.data(Qt.UserRole))
+        if not paths:
+            QMessageBox.warning(self, "Nothing checked",
+                "Check at least one raster in the list above "
+                "(click 'Refresh list from output folder' if the list is empty).")
+            return
+        from qgis.core import QgsRasterLayer
+        count = 0
+        for path in paths:
+            fname = os.path.basename(path)
+            layer = QgsRasterLayer(path, fname[:-4], "gdal")
+            if layer.isValid():
+                QgsProject.instance().addMapLayer(layer)
+                count += 1
+        self.log.append(f"Loaded {count}/{len(paths)} checked raster(s) into QGIS canvas.")
+
     def _load_rasters(self):
         out = self.out_dir.text()
         if not out or not os.path.isdir(out):
@@ -2033,34 +2083,31 @@ class MainDialog(QDialog):
         try:
             import ee
         except ImportError:
+            # In-process pip install (NOT subprocess) - see
+            # core/dependency_check.install_package for why: spawning
+            # sys.executable as a subprocess can launch a second QGIS
+            # window instead of running pip, on installs where
+            # sys.executable points at the QGIS GUI binary itself.
             self.gee_status.setText(
                 "Installing earthengine-api package (one-time, ~10-30s)..."
             )
             self.gee_status.setStyleSheet("font-size:11px;")
             QApplication.processEvents()
+
+            from ..core.dependency_check import install_package
+            ok, msg = install_package("earthengine-api")
+            if not ok:
+                self.gee_status.setText(f"✗ {msg}")
+                self.gee_status.setStyleSheet("color:#c0392b; font-size:11px;")
+                return
+
             try:
-                import subprocess, sys
-                result = subprocess.run(
-                    [sys.executable, "-m", "pip", "install", "earthengine-api"],
-                    capture_output=True, text=True, timeout=180,
-                )
-                if result.returncode != 0:
-                    self.gee_status.setText(
-                        "✗ Automatic install failed. Details:\n"
-                        f"{result.stderr[-500:] if result.stderr else result.stdout[-500:]}"
-                    )
-                    self.gee_status.setStyleSheet("color:#c0392b; font-size:11px;")
-                    return
                 import ee
             except ImportError as e:
                 self.gee_status.setText(
                     "✗ Package installed but not importable yet in this "
                     f"session ({e}). Please restart QGIS once and retry."
                 )
-                self.gee_status.setStyleSheet("color:#c0392b; font-size:11px;")
-                return
-            except Exception as e:
-                self.gee_status.setText(f"✗ Automatic install failed: {e}")
                 self.gee_status.setStyleSheet("color:#c0392b; font-size:11px;")
                 return
 
