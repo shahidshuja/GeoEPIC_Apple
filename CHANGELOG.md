@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.1.1
+
+- Fixed a crash-on-load risk: `pandas`/`requests` were imported at
+  module top-level in a chain reachable from plugin enable time, so a
+  QGIS install missing either package failed to load the plugin with a
+  raw traceback. Imports are now deferred to first use, with a friendly
+  dependency-check message (exact `pip install` command included) shown
+  instead if something's missing. Verified end-to-end: enabling the
+  plugin, downloading/extracting/flattening the real engine.zip via
+  `engine_bootstrap.ensure_engine()`, and opening the dialog were all
+  simulated against a fresh plugin_dir with no crashes.
+
 ## v2.1.0 (current)
 
 - Added GEE authentication tab (Tab 0) with one-click browser auth flow
