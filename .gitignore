@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Engine folder — large/binary, hosted separately (see docs/ENGINE_SETUP.md)
+epic_kashmir_apple/engine/
+_engine_download_tmp/
+
+# Test harness output
+test_out/
+*.log
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# QGIS
+*.qgz~
+*.qgs~

@@ -1,0 +1,19 @@
+# Dependencies for the standalone test harness (run_epic_test.py,
+# test_isric_wcs.py) which runs OUTSIDE QGIS in a plain conda/venv
+# environment. See TESTING.md.
+#
+# Inside QGIS itself, the plugin uses QGIS's bundled Python and Qt
+# bindings (qgis.core, qgis.gui, qgis.PyQt) which are not pip-installable
+# separately — only the packages below need to be present in QGIS's own
+# Python environment.
+
+requests>=2.28
+pandas>=1.5
+numpy>=1.23
+
+# Optional — only required for Tab 6 "Option B" regression downscaling
+scikit-learn>=1.1
+
+# Optional — only required if using Google Earth Engine as the Tab 6
+# Sentinel-2 source instead of the Copernicus Data Space fallback
+earthengine-api>=0.1.370

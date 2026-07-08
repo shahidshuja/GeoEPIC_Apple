@@ -1,0 +1,39 @@
+# Changelog
+
+## v2.1.0 (current)
+
+- Added GEE authentication tab (Tab 0) with one-click browser auth flow
+  and persisted "already authenticated" state.
+- Added automated engine-folder download from GitHub (Tab 1), so the
+  plugin works as a single pipeline after `git clone` without any
+  terminal commands.
+- Added per-point ISRIC SoilGrids fetching (and user-supplied soil
+  raster support) replacing the previous single-template soil for every
+  grid point.
+- Added Hybrid auto-irrigation mode (previously the engine was
+  hard-wired 100% rainfed), with the full BIR/implement/site-type/
+  application-size parameter set exposed and documented.
+- Added Hi-Res Rasters tab: Sentinel-2 spectral downscaling of any
+  output raster to ~10 m via GEE (primary) or Copernicus Data Space
+  (fallback), with NDVI-weighting (Option A) and regression (Option B)
+  methods, auto index-matching per parameter, and production/uncertainty
+  companion rasters.
+- Corrected a mislabeled output: the production-cost raster was
+  previously mislabeled as soil erosion. EPIC0810's `.ACY` output has no
+  genuine erosion column — this plugin does not produce an erosion
+  raster.
+- Simulation period (start/end year) is now fully user-configurable and
+  patched directly into `EPICCONT.DAT` per run, rather than assuming a
+  fixed internal baseline.
+- Added calibration test-run system: N stratified random sample points
+  (auto-sized from polygon area) validate calibration parameters in
+  under two minutes before a full grid run.
+- Added "Scale WA to observed yield" helper to back-calculate radiation
+  use efficiency from a real observed yield figure.
+
+## Earlier (pre-2.0, predecessor engine)
+
+- Initial single-crop Kashmir apple grid simulation: ERA5-Land weather
+  fetch, SRTM elevation lapse-rate correction, fixed engine-template
+  soil, rainfed-only management, period-mean and per-year GeoTIFF
+  outputs.
