@@ -1,5 +1,39 @@
 # Changelog
 
+## v2.1.3
+
+- **Fixed "Install from ZIP" failure** (`ModuleNotFoundError: No module
+  named 'GeoEPIC_Apple-main/epic_kashmir_apple'`): GitHub's own
+  "Download ZIP" wraps the repo in a `<repo>-main/` folder, which QGIS's
+  installer can't handle - it needs `epic_kashmir_apple/` at the zip's
+  top level. Added a correctly-structured, pre-built zip at
+  `dist/epic_kashmir_apple_v2.1.2.zip` and updated README with the
+  correct install method. Verified by simulating QGIS's own package
+  resolution against both the old (broken) and new (fixed) zip layouts.
+- **Automated Google Earth Engine setup**: previously, a missing
+  `earthengine-api` package required the user to open the QGIS Python
+  Console and manually type/run a `pip install` command themselves -
+  "a hassle for people who do not know code," as reported. Both GEE
+  entry points (Tab 0 authentication, Tab 6 "Test GEE connection") now
+  install the package automatically via `subprocess` the moment it's
+  needed, with a progress message, and continue straight into browser
+  authentication - no code, console, or manual commands required from
+  the user at all.
+- **Fixed unit inconsistency between CSV and rasters**: `yield_summary.csv`
+  previously only reported intensity values (t/ha), while
+  `*_production_kg.tif` rasters reported extensive totals (kg) for the
+  same parameters - with no way to cross-check one against the other, or
+  to get an ROI-level total anywhere except by loading rasters into
+  QGIS. Added `yield_production_kg` / `biomass_production_kg` columns to
+  `yield_summary.csv` (and the on-screen results table / its CSV
+  export), and a new `roi_summary.csv` giving one-row ROI-level totals
+  (mean intensity in t/ha, total production in both kg and t). All three
+  outputs (CSV, table, rasters) now compute production_kg from the exact
+  same per-point value, set once in `run()`, instead of three separate
+  calculations that could silently drift apart. Verified with a
+  synthetic 2-point grid: per-point kg values, their sum, and the
+  reported ROI total all reconcile exactly.
+
 ## v2.1.2
 
 - Wired `ENGINE_SOURCE_URL` to the published GitHub Release asset

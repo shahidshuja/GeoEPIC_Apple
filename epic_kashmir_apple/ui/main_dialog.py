@@ -175,6 +175,7 @@ class MainDialog(QDialog):
                 self.gee_auth_project.setText(saved_project)
 
     def _run_gee_authenticate(self):
+        from qgis.PyQt.QtWidgets import QApplication
         project = self.gee_auth_project.text().strip()
         if not project:
             QMessageBox.warning(
@@ -189,6 +190,64 @@ class MainDialog(QDialog):
 
         try:
             import ee
+        except ImportError:
+            # Automatically install earthengine-api into QGIS's own Python
+            # instead of asking the user to open a console and type pip
+            # commands themselves - this is the actual fix for "hassle for
+            # people who do not know code": no manual steps at all, just
+            # wait a short while for the one-time install.
+            self.gee_auth_status.setText(
+                "Installing earthengine-api package (one-time, ~10-30s)..."
+            )
+            self.gee_auth_status.setStyleSheet("font-size:11px; padding:4px;")
+            QApplication.processEvents()
+            try:
+                import subprocess, sys
+                result = subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "earthengine-api"],
+                    capture_output=True, text=True, timeout=180,
+                )
+                if result.returncode != 0:
+                    self.gee_auth_status.setText(
+                        "✗ Automatic install failed. Details:\n"
+                        f"{result.stderr[-500:] if result.stderr else result.stdout[-500:]}\n\n"
+                        "This can happen if QGIS's Python doesn't have pip, or "
+                        "lacks write permission to its own site-packages. Try "
+                        "running QGIS as administrator once and retry."
+                    )
+                    self.gee_auth_status.setStyleSheet(
+                        "color:#c0392b; font-size:11px; padding:4px;"
+                    )
+                    self.btn_gee_authenticate.setEnabled(True)
+                    return
+            except Exception as e:
+                self.gee_auth_status.setText(f"✗ Automatic install failed: {e}")
+                self.gee_auth_status.setStyleSheet(
+                    "color:#c0392b; font-size:11px; padding:4px;"
+                )
+                self.btn_gee_authenticate.setEnabled(True)
+                return
+
+            self.gee_auth_status.setText(
+                "Package installed. Opening browser for Google sign-in..."
+            )
+            QApplication.processEvents()
+            try:
+                import ee
+            except ImportError as e:
+                self.gee_auth_status.setText(
+                    "✗ Package installed but still not importable in this "
+                    f"QGIS session ({e}). Please restart QGIS once and try "
+                    "again - Python needs a restart to see a package that "
+                    "was just installed."
+                )
+                self.gee_auth_status.setStyleSheet(
+                    "color:#c0392b; font-size:11px; padding:4px;"
+                )
+                self.btn_gee_authenticate.setEnabled(True)
+                return
+
+        try:
             # ee.Authenticate() opens a browser / prints a URL and blocks
             # until the user completes sign-in and pastes back a code (or
             # completes it in-browser depending on earthengine-api version).
@@ -212,15 +271,6 @@ class MainDialog(QDialog):
                 "color:#267326; font-size:11px; padding:4px;"
             )
             self.gee_auth_project.setEnabled(False)
-        except ImportError:
-            self.gee_auth_status.setText(
-                "✗ earthengine-api not installed. Install it once via:\n"
-                "QGIS Python Console:\n"
-                "  import subprocess, sys\n"
-                "  subprocess.run([sys.executable, '-m', 'pip', 'install', 'earthengine-api'])"
-            )
-            self.gee_auth_status.setStyleSheet("color:#c0392b; font-size:11px; padding:4px;")
-            self.btn_gee_authenticate.setEnabled(True)
         except Exception as e:
             self.gee_auth_status.setText(f"✗ Authentication failed: {e}")
             self.gee_auth_status.setStyleSheet("color:#c0392b; font-size:11px; padding:4px;")
@@ -1038,7 +1088,7 @@ class MainDialog(QDialog):
         grp = QGroupBox("Simulation results  (mean values per grid point, all parameters)")
         tv = QVBoxLayout(grp)
 
-        self.yield_table = QTableWidget(0, 23)
+        self.yield_table = QTableWidget(0, 25)
         self.yield_table.setHorizontalHeaderLabels([
             "Point ID", "Lat", "Lon",
             "Yield mean\n(t/ha)", "Yield std\n(t/ha)", "Yield min\n(t/ha)",
@@ -1048,6 +1098,7 @@ class MainDialog(QDialog):
             "Runoff\n(mm)", "Irrigation\napplied (mm)",
             "Water\nstress", "N\nstress", "P\nstress", "Temp\nstress",
             "Aeration\nstress",
+            "Yield production\n(kg, this pixel)", "Biomass production\n(kg, this pixel)",
         ])
         self.yield_table.horizontalHeader().setSectionResizeMode(
             QHeaderView.ResizeToContents
@@ -1296,6 +1347,12 @@ class MainDialog(QDialog):
             self.yield_table.setItem(row, 20, cell(s["ps_mean"], 1))
             self.yield_table.setItem(row, 21, cell(s["ts_mean"], 1))
             self.yield_table.setItem(row, 22, cell(s["as_mean"], 1))
+            self.yield_table.setItem(row, 23, cell(
+                s.get("yield_production_kg", 0.0), 1
+            ))
+            self.yield_table.setItem(row, 24, cell(
+                s.get("biomass_production_kg", 0.0), 1
+            ))
 
         self.tabs.setCurrentIndex(4)
 
@@ -1971,9 +2028,43 @@ class MainDialog(QDialog):
 
     def _test_gee(self):
         """Test GEE connection with the provided project ID."""
+        from qgis.PyQt.QtWidgets import QApplication
         project = self.gee_project.text().strip()
         try:
             import ee
+        except ImportError:
+            self.gee_status.setText(
+                "Installing earthengine-api package (one-time, ~10-30s)..."
+            )
+            self.gee_status.setStyleSheet("font-size:11px;")
+            QApplication.processEvents()
+            try:
+                import subprocess, sys
+                result = subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "earthengine-api"],
+                    capture_output=True, text=True, timeout=180,
+                )
+                if result.returncode != 0:
+                    self.gee_status.setText(
+                        "✗ Automatic install failed. Details:\n"
+                        f"{result.stderr[-500:] if result.stderr else result.stdout[-500:]}"
+                    )
+                    self.gee_status.setStyleSheet("color:#c0392b; font-size:11px;")
+                    return
+                import ee
+            except ImportError as e:
+                self.gee_status.setText(
+                    "✗ Package installed but not importable yet in this "
+                    f"session ({e}). Please restart QGIS once and retry."
+                )
+                self.gee_status.setStyleSheet("color:#c0392b; font-size:11px;")
+                return
+            except Exception as e:
+                self.gee_status.setText(f"✗ Automatic install failed: {e}")
+                self.gee_status.setStyleSheet("color:#c0392b; font-size:11px;")
+                return
+
+        try:
             if project:
                 ee.Initialize(project=project)
             else:
@@ -1981,14 +2072,6 @@ class MainDialog(QDialog):
             result = ee.String("GEE connected").getInfo()
             self.gee_status.setText(f"✓ {result}")
             self.gee_status.setStyleSheet("color:#267326; font-size:11px;")
-        except ImportError:
-            self.gee_status.setText(
-                "✗ earthengine-api not installed.\n"
-                "Run in QGIS Python Console:\n"
-                "import subprocess, sys\n"
-                "subprocess.run([sys.executable, '-m', 'pip', 'install', 'earthengine-api'])"
-            )
-            self.gee_status.setStyleSheet("color:#c0392b; font-size:11px;")
         except Exception as e:
             self.gee_status.setText(f"✗ GEE error: {e}")
             self.gee_status.setStyleSheet("color:#c0392b; font-size:11px;")

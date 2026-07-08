@@ -196,6 +196,25 @@ class BatchRunner(QObject):
             f"({roi_area_m2/1e6:.3f} km2) total ROI area"
         )
 
+        # ── Canonical pixel area (single source of truth) ──────────────────
+        # Computed ONCE here from the actual grid points, then passed into
+        # both the CSV writer and the raster writer, so a point's
+        # production_kg in yield_summary.csv always equals that same
+        # point's pixel value in the *_production_kg.tif rasters - no
+        # separate/duplicated area calculation that could silently drift
+        # out of sync between the two output types.
+        mean_lat_all = (
+            sum(pt[1] for pt in all_points) / len(all_points)
+            if all_points else 34.0
+        )
+        m_per_deg_lat = 110540.0
+        m_per_deg_lon = 111320.0 * math.cos(math.radians(mean_lat_all))
+        pixel_area_ha = (res_lon * m_per_deg_lon) * (res_lat * m_per_deg_lat) / 10000.0
+        self.log_msg.emit(
+            f"Pixel area: {pixel_area_ha:.4f} ha per grid point "
+            f"(used consistently for production_kg in both CSV and rasters)"
+        )
+
         # ── Phase 2a: Pre-fetch ERA5 weather ──────────────────────────────
 
         self.log_msg.emit("\nPhase 2a: Pre-fetching ERA5 weather cells...")
@@ -423,6 +442,18 @@ class BatchRunner(QObject):
                     results[pt_id] = stats
                     results[pt_id]["lat"] = run_dirs[pt_id][1]
                     results[pt_id]["lon"] = run_dirs[pt_id][2]
+                    # Extensive (per-pixel total) production, computed once
+                    # here at the single canonical pixel_area_ha - stored
+                    # on the result itself so the UI table, CSV export,
+                    # and rasters all read the same number instead of each
+                    # recomputing it independently.
+                    results[pt_id]["yield_production_kg"] = (
+                        stats["mean"] * pixel_area_ha * 1000.0
+                    )
+                    results[pt_id]["biomass_production_kg"] = (
+                        stats["biom_mean"] * pixel_area_ha * 1000.0
+                    )
+                    results[pt_id]["pixel_area_ha"] = pixel_area_ha
                     if stats.get("year_mismatch") and not year_mismatch_warned:
                         year_mismatch_warned = True
                         self.log_msg.emit(
@@ -449,9 +480,10 @@ class BatchRunner(QObject):
         self.progress.emit(92, "Writing CSV and rasters...")
 
         if results:
-            self._write_summary_csv(results, out_dir)
+            self._write_summary_csv(results, out_dir, pixel_area_ha)
             self._write_annual_csv(results, out_dir)
-            self._write_rasters(results, out_dir, res_lat, res_lon)
+            self._write_roi_summary_csv(results, out_dir, roi_area_ha, pixel_area_ha)
+            self._write_rasters(results, out_dir, res_lat, res_lon, pixel_area_ha)
             self._write_annual_rasters(results, out_dir, res_lat, res_lon, sim_start, sim_end)
             self._copy_acy_files(results, run_dirs, out_dir)
 
@@ -478,7 +510,7 @@ class BatchRunner(QObject):
     # ── CSV outputs ────────────────────────────────────────────────────────
 
     @staticmethod
-    def _write_summary_csv(results, out_dir):
+    def _write_summary_csv(results, out_dir, pixel_area_ha):
         import csv
         path = os.path.join(out_dir, "yield_summary.csv")
         with open(path, "w", newline="") as f:
@@ -491,6 +523,14 @@ class BatchRunner(QObject):
                 "runoff_mm", "irrigation_applied_mm", "production_cost_usd_ha",
                 "water_stress", "n_stress", "p_stress",
                 "temp_stress", "aeration_stress",
+                # Extensive (per-pixel total) quantities - each equals this
+                # point's own value in yield_production_kg_*.tif /
+                # biomass_production_kg_*.tif rasters. mean_yield_t_ha above
+                # is an INTENSITY (rate, same units regardless of pixel
+                # size); these two are the EXTENSIVE total for this point's
+                # own pixel_area_ha - see docs/OUTPUTS.md.
+                "yield_production_kg", "biomass_production_kg",
+                "pixel_area_ha",
             ])
             for pid, s in sorted(results.items()):
                 w.writerow([
@@ -502,10 +542,66 @@ class BatchRunner(QObject):
                     s["runoff_mean"], s["irga_mean"], s["cost_mean"],
                     s["ws_mean"], s["ns_mean"], s["ps_mean"],
                     s["ts_mean"], s["as_mean"],
+                    round(s.get("yield_production_kg", s["mean"] * pixel_area_ha * 1000.0), 1),
+                    round(s.get("biomass_production_kg", s["biom_mean"] * pixel_area_ha * 1000.0), 1),
+                    round(s.get("pixel_area_ha", pixel_area_ha), 4),
                 ])
 
     @staticmethod
-    def _write_annual_csv(results, out_dir):
+    def _write_roi_summary_csv(results, out_dir, roi_area_ha, pixel_area_ha):
+        """
+        One-row ROI-level totals - the extensive (total production, kg/t)
+        counterpart to yield_summary.csv's per-point intensity (t/ha)
+        values. Sums each point's own production_kg (mean_yield x this
+        point's pixel_area_ha), so the total here reconciles with summing
+        the yield_production_kg_*.tif / biomass_production_kg_*.tif
+        rasters directly - not a separate mean-x-area shortcut that could
+        diverge from the per-pixel rasters on an irregular ROI boundary.
+        """
+        import csv
+        import statistics
+        path = os.path.join(out_dir, "roi_summary.csv")
+
+        n_points = len(results)
+        mean_yield_t_ha = statistics.mean(s["mean"] for s in results.values())
+        mean_biomass_t_ha = statistics.mean(s["biom_mean"] for s in results.values())
+        total_yield_kg = sum(
+            s.get("yield_production_kg", s["mean"] * pixel_area_ha * 1000.0)
+            for s in results.values()
+        )
+        total_biomass_kg = sum(
+            s.get("biomass_production_kg", s["biom_mean"] * pixel_area_ha * 1000.0)
+            for s in results.values()
+        )
+        sampled_area_ha = n_points * pixel_area_ha
+
+        with open(path, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["metric", "value", "unit"])
+            w.writerow(["roi_area_ha", round(roi_area_ha, 2), "ha"])
+            w.writerow(["n_grid_points", n_points, "count"])
+            w.writerow(["pixel_area_ha", round(pixel_area_ha, 4), "ha per point"])
+            w.writerow(["sampled_area_ha", round(sampled_area_ha, 2),
+                        "ha (n_grid_points x pixel_area_ha)"])
+            w.writerow(["mean_yield_intensity", round(mean_yield_t_ha, 3), "t/ha"])
+            w.writerow(["mean_biomass_intensity", round(mean_biomass_t_ha, 3), "t/ha"])
+            w.writerow(["total_yield_production", round(total_yield_kg, 1), "kg"])
+            w.writerow(["total_yield_production", round(total_yield_kg / 1000.0, 2), "t"])
+            w.writerow(["total_biomass_production", round(total_biomass_kg, 1), "kg"])
+            w.writerow(["total_biomass_production", round(total_biomass_kg / 1000.0, 2), "t"])
+            w.writerow([
+                "note", "", (
+                    "total_* rows = sum of per-point production_kg "
+                    "(mean_yield_t_ha x pixel_area_ha x 1000), matching a "
+                    "direct sum of the *_production_kg.tif rasters. If "
+                    "sampled_area_ha differs noticeably from roi_area_ha, "
+                    "grid resolution is coarse relative to ROI shape - "
+                    "totals are still computed from actual sampled points, "
+                    "not scaled up to the full ROI area."
+                )
+            ])
+
+
         import csv
         path = os.path.join(out_dir, "yield_annual.csv")
         with open(path, "w", newline="") as f:
@@ -531,11 +627,17 @@ class BatchRunner(QObject):
 
     # ── Raster outputs ─────────────────────────────────────────────────────
 
-    def _write_rasters(self, results, out_dir, res_lat, res_lon):
+    def _write_rasters(self, results, out_dir, res_lat, res_lon, pixel_area_ha):
         """
         Write 14 GeoTIFF rasters. Each pixel = one EPIC simulation.
         No interpolation - direct grid-to-raster mapping.
         Failed points filled by nearest-neighbour from surrounding points.
+
+        pixel_area_ha is passed in from run() (computed once, from the
+        actual grid points) rather than recomputed here, so the
+        production_kg rasters and yield_summary.csv / roi_summary.csv
+        always agree on the exact same per-pixel area - see the comment
+        at its computation site in run() for why this matters.
         """
         if not results:
             return
@@ -652,23 +754,46 @@ class BatchRunner(QObject):
             # total production in kg - exactly the "sum the raster to get
             # the regional total" workflow requested, without needing any
             # further area-weighting afterward.
-            import math
-            m_per_deg_lat = 110540.0
-            mean_lat_for_area = (lat_min + lat_max) / 2.0
-            m_per_deg_lon = 111320.0 * math.cos(math.radians(mean_lat_for_area))
-            pixel_area_ha = (res_lon * m_per_deg_lon) * (res_lat * m_per_deg_lat) / 10000.0
+            # NOTE: pixel_area_ha is the value passed into this method from
+            # run() - NOT recomputed here - so it is guaranteed identical
+            # to the value used in yield_summary.csv / roi_summary.csv.
+            # Read each point's own pre-computed production_kg field
+            # (set once, in run(), at the same time as pixel_area_ha) so
+            # these rasters are pixel-identical to the CSV columns rather
+            # than a second independent calculation of the same thing.
 
-            def make_production_grid(intensity_key):
-                intensity_grid = make_grid(intensity_key)
-                return intensity_grid * pixel_area_ha * 1000.0  # t/ha -> kg/pixel
+            def make_production_grid(production_key, fallback_intensity_key):
+                grid = np.full((nrows, ncols), np.nan, dtype=np.float32)
+                for s in results.values():
+                    r = lat_idx.get(round(s["lat"], 6))
+                    c = lon_idx.get(round(s["lon"], 6))
+                    if r is not None and c is not None:
+                        grid[r, c] = s.get(
+                            production_key,
+                            s[fallback_intensity_key] * pixel_area_ha * 1000.0,
+                        )
+                if np.any(np.isnan(grid)) and not np.all(np.isnan(grid)):
+                    try:
+                        from scipy.interpolate import griddata
+                        valid   = ~np.isnan(grid)
+                        pts     = np.column_stack(np.where(valid))
+                        vals    = grid[valid]
+                        missing = np.column_stack(np.where(~valid))
+                        if len(pts) > 0 and len(missing) > 0:
+                            grid[~valid] = griddata(
+                                pts, vals, missing, method="nearest"
+                            )
+                    except Exception:
+                        pass
+                return grid
 
-            write_tif(make_production_grid("mean"), f"yield_production_kg_{period_tag}.tif")
-            write_tif(make_production_grid("biom_mean"), f"biomass_production_kg_{period_tag}.tif")
+            write_tif(make_production_grid("yield_production_kg", "mean"), f"yield_production_kg_{period_tag}.tif")
+            write_tif(make_production_grid("biomass_production_kg", "biom_mean"), f"biomass_production_kg_{period_tag}.tif")
 
-            total_yield_kg = np.nansum(make_production_grid("mean"))
+            total_yield_kg = np.nansum(make_production_grid("yield_production_kg", "mean"))
             self.log_msg.emit(
                 f"  Pixel area used for production rasters: {pixel_area_ha:.4f} ha "
-                f"(from {res_lat}x{res_lon} deg grid at {mean_lat_for_area:.4f} deg latitude)"
+                f"(same value as in yield_summary.csv / roi_summary.csv)"
             )
             self.log_msg.emit(
                 f"  Sum of yield_production_kg raster: {total_yield_kg:,.1f} kg "

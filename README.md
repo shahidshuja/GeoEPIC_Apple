@@ -54,18 +54,38 @@ GeoTIFF rasters (yield, biomass, water/nutrient stress, economics...)
 
 ## Install
 
+**Important:** GitHub's own green "Code → Download ZIP" button wraps the
+repo in a folder like `GeoEPIC_Apple-main/`, which breaks QGIS's "Install
+from ZIP" (QGIS requires the plugin folder itself, `epic_kashmir_apple/`,
+to sit at the zip's top level — otherwise it fails with
+`ModuleNotFoundError: No module named 'GeoEPIC_Apple-main/epic_kashmir_apple'`).
+Use one of the two correct methods below instead.
+
+**Method A — Install from ZIP (recommended, no manual file copying):**
+
+1. Download [`dist/epic_kashmir_apple_v2.1.3.zip`](dist/epic_kashmir_apple_v2.1.3.zip)
+   from this repo (click the file → **Download raw file**) — this zip is
+   pre-built with the correct folder structure.
+2. In QGIS: **Plugins → Manage and Install Plugins → Install from ZIP**,
+   browse to the downloaded file, click **Install Plugin**.
+3. Enable it under **Installed** if it isn't already checked.
+
+**Method B — manual copy (if you cloned the full repo):**
+
 1. Clone or download this repository.
-2. Copy (or symlink) the `epic_kashmir_apple/` folder into your QGIS
-   plugins directory:
+2. Copy (or symlink) **only the inner `epic_kashmir_apple/` folder**
+   (not the repo root) into your QGIS plugins directory:
    - Windows: `%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins\`
    - macOS/Linux: `~/.local/share/QGIS/QGIS3/profiles/default/python/plugins/`
-3. Restart QGIS, then enable **EPIC Kashmir Apple Yield Estimator** in
+
+**Either way, then:**
+
+4. Restart QGIS, then enable **EPIC Kashmir Apple Yield Estimator** in
    *Plugins → Manage and Install Plugins → Installed*.
-4. Open it from the toolbar icon or **Plugins → EPIC Kashmir Apple**.
-5. On first run, use **Tab 1 → Download / verify engine folder** to fetch
-   the EPIC engine automatically (once you've hosted it — see
-   [`docs/ENGINE_SETUP.md`](docs/ENGINE_SETUP.md)), or point **Engine
-   folder** at a local copy you already have.
+5. Open it from the toolbar icon or **Plugins → EPIC Kashmir Apple**.
+6. On first run, use **Tab 1 → Download / verify engine folder** to fetch
+   the EPIC engine automatically, or point **Engine folder** at a local
+   copy you already have.
 
 ## Documentation
 

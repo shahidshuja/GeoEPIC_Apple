@@ -27,8 +27,39 @@ simulated year range (Tab 2 → Simulation start/end year).
 | Runoff | mm | Surface runoff |
 | Irrigation applied | mm | Water added by the auto-irrigation trigger (0 if Rainfed mode) |
 | Water / N / P / Temp / Aeration stress | 0–1 (fraction) | Growth-limiting stress indices — 0 = no stress, higher = more growth reduction from that factor. Useful for diagnosing *why* yield is low at a given point (e.g. high water stress → consider irrigation; high N stress → consider fertigation) |
+| **Yield production (kg)** | **kg** | **This point's own actual production**: `yield mean (t/ha) × this point's pixel area (ha) × 1000`. This is an EXTENSIVE (total) quantity — pixel-identical to that same point's value in `yield_production_kg_*.tif`. Sum this column across all points to get the ROI's total yield production (also given directly in `roi_summary.csv`). |
+| **Biomass production (kg)** | **kg** | Same idea, for biomass: `biomass mean (t/ha) × pixel area (ha) × 1000`. Pixel-identical to `biomass_production_kg_*.tif`. |
+| Pixel area (ha) | ha | This point's grid-cell ground area, used to compute both production columns above. Same value across all points for a regular lat/lon grid at a given resolution, up to small latitude-dependent variation. |
 
-Export the whole table via **Export table to CSV...**.
+Export the whole table via **Export table to CSV...** — the exported file includes all of the above columns, matching `yield_summary.csv` on disk.
+
+## ROI-level summary (`roi_summary.csv`)
+
+A one-row-per-metric file giving the whole-ROI totals — the direct
+extensive-quantity counterpart to the per-point table above. Written
+alongside `yield_summary.csv` on every full grid run.
+
+| Metric | Unit | Definition |
+|---|---|---|
+| roi_area_ha | ha | Your polygon's true geometric area |
+| n_grid_points | count | Number of grid points successfully simulated |
+| pixel_area_ha | ha per point | Same pixel area used throughout (CSV columns and rasters) |
+| sampled_area_ha | ha | `n_grid_points × pixel_area_ha` — the area actually covered by simulated points. Compare against `roi_area_ha`: if these differ a lot, your grid resolution is coarse relative to the polygon's shape (e.g. a thin/irregular polygon at a wide grid spacing under-samples the true area) |
+| mean_yield_intensity | t/ha | Same as the mean of the per-point "Yield mean" column |
+| mean_biomass_intensity | t/ha | Same as the mean of the per-point "Biomass" column |
+| total_yield_production | kg and t (two rows) | Sum of every point's own yield production_kg — equals summing the `yield_production_kg_*.tif` raster directly |
+| total_biomass_production | kg and t (two rows) | Same, for biomass |
+
+**Why both a rate (t/ha) and a total (kg/t) are reported everywhere:**
+t/ha is what you calibrate and compare against literature/field yields
+with (see `PARAMETERS.md`) — it doesn't change if you use a bigger
+polygon or finer grid. kg/t totals are what you'd report to a funder,
+government scheme, or MRV methodology as "how much fruit did this
+orchard/district actually produce" — these DO scale with area, and are
+only meaningful as a total, not per-pixel. Before this version, only the
+rate was in the CSV and only the raster carried the total, which made it
+easy to accidentally compare a rate against a total. Both are now given
+consistently in the CSV, the on-screen results table, and the rasters.
 
 ## GeoTIFF rasters (output folder)
 
